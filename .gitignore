@@ -1,0 +1,7 @@
+/results/*
+!/results/.keep
+*/log/*.log
+*/storage/*
+*/db/*.sqlite3*
+*/tmp/*
+!*/tmp/.keep

@@ -1,0 +1,59 @@
+# Two minimal Rails 8.1 apps, identical except for queue configuration:
+#
+#   app-async   - generated with `rails new --skip-solid`. ActiveJob's :async
+#                 adapter handles deliver_later in-process. No background
+#                 queue infrastructure of any kind. Control case.
+#
+#   app-sq-idle - generated with `rails new` (Solid Queue is a Rails 8 default).
+#                 Solid Queue runs in-Puma via the puma plugin, with the
+#                 install generator's default queue.yml (busy polling).
+#                 Zero jobs are ever enqueued. Test case.
+#
+# Both run `bin/rails server` in production mode against SQLite, with
+# jemalloc preloaded. See README.md for methodology.
+
+services:
+  app-async:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    environment:
+      RAILS_ENV: production
+      SECRET_KEY_BASE: control-app-not-for-production
+      RAILS_LOG_TO_STDOUT: "1"
+      RAILS_LOG_LEVEL: warn
+      WEB_CONCURRENCY: "2"
+      RAILS_MAX_THREADS: "3"
+    volumes:
+      - ./app-async:/app:delegated
+    ports:
+      - "3010:3000"
+
+  app-sq-idle:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    environment:
+      RAILS_ENV: production
+      SECRET_KEY_BASE: sq-idle-app-not-for-production
+      RAILS_LOG_TO_STDOUT: "1"
+      RAILS_LOG_LEVEL: warn
+      WEB_CONCURRENCY: "2"
+      RAILS_MAX_THREADS: "3"
+      SOLID_QUEUE_IN_PUMA: "true"
+    volumes:
+      - ./app-sq-idle:/app:delegated
+    ports:
+      - "3011:3000"
+
+  sampler:
+    image: docker:cli
+    depends_on:
+      - app-async
+      - app-sq-idle
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./bin/sample-rss:/usr/local/bin/sample-rss:ro
+      - ./results:/results
+    command: ["/usr/local/bin/sample-rss"]
+

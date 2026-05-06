@@ -1,0 +1,46 @@
+#!/bin/sh
+# Sums RSS for all puma/solid-queue/bin-jobs processes inside each container.
+# Output: ts<TAB>app<TAB>master_kb<TAB>others_kb<TAB>total_kb<TAB>procs.
+#
+# Runs inside the sampler container, which has the docker socket bind-
+# mounted so it can `docker exec` into the app containers.
+set -eu
+
+results=/results
+out=$results/rss.tsv
+
+if [ ! -f "$out" ]; then
+  printf 'ts\tapp\tmaster_kb\tothers_kb\ttotal_kb\tprocs\n' > "$out"
+fi
+
+sample() {
+  name=$1
+  # Re-resolve every tick so a restart of the app container is picked up.
+  cid=$(docker ps -qf "name=$name") || return 0
+  [ -z "$cid" ] && return 0
+  # Inside the container, sum RSS across master + every other puma /
+  # solid-queue / bin-jobs process. PID 1 is the puma master.
+  line=$(docker exec "$cid" sh -c '
+    master=0; others=0; n=0
+    for pid in $(ls /proc 2>/dev/null | grep -E "^[0-9]+$"); do
+      cmd=$(tr "\0" " " < /proc/$pid/cmdline 2>/dev/null) || continue
+      case "$cmd" in
+        *puma*|*solid_queue*|*"bin/jobs"*|*solid-queue*) ;;
+        *) continue ;;
+      esac
+      rss=$(awk "/^VmRSS/ {print \$2; exit}" /proc/$pid/status 2>/dev/null) || continue
+      [ -z "$rss" ] && continue
+      if [ "$pid" = "1" ]; then master=$((master+rss))
+      else others=$((others+rss)); fi
+      n=$((n+1))
+    done
+    printf "%s\t%s\t%s\t%s" "$master" "$others" "$((master+others))" "$n"
+  ' 2>/dev/null) || return 0
+  printf '%s\t%s\t%s\n' "$(date +%s)" "$name" "$line" >> "$out"
+}
+
+while :; do
+  sample app-async
+  sample app-sq-idle
+  sleep "${INTERVAL:-30}"
+done
