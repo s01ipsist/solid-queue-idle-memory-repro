@@ -65,7 +65,7 @@ write time instead of once per read.
 
 ## Reproduction harness
 
-[`solid-queue-idle-memory-repro`](https://github.com/<TODO-fork-url>/solid-queue-idle-memory-repro)
+[`solid-queue-idle-memory-repro`](https://github.com/s01ipsist/solid-queue-idle-memory-repro)
 is two minimal Rails 8.1 apps (one with `--skip-solid`, one with the
 in-Puma SQ plugin), run side-by-side at zero traffic with summed-RSS
 sampling and SIGURG-triggered `ObjectSpace.dump_all`. The README walks
